@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CMV Dating Tool — Congenital Cytomegalovirus Infection Timing</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="bg-decoration" aria-hidden="true"></div>
+
+<header class="site-header">
+  <div class="shell header-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="20" cy="20" r="18" stroke="currentColor" stroke-width="2.2"/>
+          <circle cx="20" cy="20" r="6.5" fill="currentColor"/>
+          <circle cx="10" cy="12" r="2.4" fill="currentColor"/>
+          <circle cx="30" cy="12" r="2.4" fill="currentColor"/>
+          <circle cx="10" cy="28" r="2.4" fill="currentColor"/>
+          <circle cx="30" cy="28" r="2.4" fill="currentColor"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-title">CMV Dating Tool</span>
+        <span class="brand-subtitle">Congenital CMV — Infection Timing &amp; Risk Assessment</span>
+      </div>
+    </div>
+    <span class="build-badge" title="This tool is a work-in-progress clinical decision-support aid">Draft v0.1 — for internal review</span>
+  </div>
+</header>
+
+<main class="shell layout">
+
+  <section class="panel input-panel" aria-labelledby="input-heading">
+    <h1 id="input-heading" class="panel-title">Case input</h1>
+    <p class="panel-subtitle">Enter LMP, any known pre-pregnancy status, and every serology result for this case.</p>
+
+    <form id="case-form" novalidate>
+
+      <fieldset class="field-group">
+        <legend>Pregnancy dating</legend>
+        <label class="field">
+          <span class="field-label">Last menstrual period (LMP) <span class="required">*</span></span>
+          <input type="date" id="lmp" name="lmp" required>
+        </label>
+      </fieldset>
+
+      <fieldset class="field-group collapsible" id="pre-pregnancy-group">
+        <legend>
+          <button type="button" class="collapse-toggle" data-target="pre-pregnancy-body" aria-expanded="false">
+            <span class="toggle-icon" aria-hidden="true">›</span>
+            Pre-pregnancy serology status <span class="optional-tag">optional</span>
+          </button>
+        </legend>
+        <div class="collapse-body" id="pre-pregnancy-body" hidden>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">IgG status</span>
+              <select id="pre-igg" name="pre-igg">
+                <option value="Unknown" selected>Unknown / not documented</option>
+                <option value="Positive">Positive</option>
+                <option value="Negative">Negative</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Date of that result</span>
+              <input type="date" id="pre-date" name="pre-date">
+            </label>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="field-group collapsible" id="optional-group">
+        <legend>
+          <button type="button" class="collapse-toggle" data-target="optional-body" aria-expanded="false">
+            <span class="toggle-icon" aria-hidden="true">›</span>
+            Additional context <span class="optional-tag">optional — not yet used in scoring</span>
+          </button>
+        </legend>
+        <div class="collapse-body" id="optional-body" hidden>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">Known exposure date</span>
+              <input type="date" id="exposure-date" name="exposure-date">
+            </label>
+          </div>
+          <div class="field">
+            <span class="field-label">Symptoms</span>
+            <div class="checkbox-row">
+              <label class="checkbox-pill"><input type="checkbox" name="symptom" value="lymphadenopathy"> Lymphadenopathy</label>
+              <label class="checkbox-pill"><input type="checkbox" name="symptom" value="mono-like"> Mono-like illness</label>
+              <label class="checkbox-pill"><input type="checkbox" name="symptom" value="alt"> Elevated ALT</label>
+              <label class="checkbox-pill"><input type="checkbox" name="symptom" value="fever"> Fever</label>
+            </div>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">Prior amniocentesis date</span>
+              <input type="date" id="amnio-date" name="amnio-date">
+            </label>
+            <label class="field">
+              <span class="field-label">Amniocentesis PCR result</span>
+              <select id="amnio-pcr" name="amnio-pcr">
+                <option value="">—</option>
+                <option value="Positive">Positive</option>
+                <option value="Negative">Negative</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Gestational week at amniocentesis</span>
+              <input type="number" id="amnio-week" name="amnio-week" min="14" max="40">
+            </label>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="field-group">
+        <legend>Serology tests <span class="required">*</span></legend>
+        <p class="field-hint">Add one row per test date. The most recent row is treated as the current result.</p>
+
+        <div id="tests-list" class="tests-list"></div>
+
+        <button type="button" id="add-test-btn" class="btn btn-secondary btn-add">
+          <span aria-hidden="true">+</span> Add test
+        </button>
+      </fieldset>
+
+      <div class="form-actions">
+        <div id="form-error" class="form-error" role="alert" hidden></div>
+        <button type="submit" class="btn btn-primary btn-evaluate">Evaluate case</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel result-panel" aria-labelledby="result-heading" aria-live="polite">
+    <h1 id="result-heading" class="panel-title">Assessment</h1>
+
+    <div id="result-empty" class="result-empty">
+      <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="empty-icon" aria-hidden="true">
+        <rect x="10" y="8" width="44" height="48" rx="6" stroke="currentColor" stroke-width="2.2"/>
+        <path d="M20 22H44" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M20 32H44" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M20 42H34" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <p>Enter the case details and click <strong>Evaluate case</strong> to see the timing assessment and recommendations.</p>
+    </div>
+
+    <div id="result-content" class="result-content" hidden></div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="shell">
+    <p>Clinical decision-support aid based on internal algorithm derived from the Israeli Medical Association CMV position paper (2025). Does not replace clinical judgement. No data is transmitted or stored — all processing happens in your browser.</p>
+  </div>
+</footer>
+
+<template id="test-row-template">
+  <div class="test-row" data-test-row>
+    <div class="test-row-header">
+      <span class="test-row-index"></span>
+      <button type="button" class="row-remove" title="Remove this test" aria-label="Remove this test">&times;</button>
+    </div>
+    <div class="test-row-grid">
+      <label class="field">
+        <span class="field-label">Test date</span>
+        <input type="date" class="t-date" required>
+      </label>
+      <label class="field">
+        <span class="field-label">IgM (screening)</span>
+        <select class="t-igm">
+          <option value="Negative">Negative</option>
+          <option value="Positive">Positive</option>
+          <option value="Borderline">Borderline</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">IgG</span>
+        <select class="t-igg">
+          <option value="Negative">Negative</option>
+          <option value="Positive">Positive</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">IgG Avidity</span>
+        <select class="t-avidity">
+          <option value="NotDrawn">Not drawn</option>
+          <option value="Low">Low</option>
+          <option value="Borderline">Borderline</option>
+          <option value="High">High</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">VIDAS IgM</span>
+        <select class="t-vidas-igm">
+          <option value="NotDone">Not done</option>
+          <option value="Positive">Positive</option>
+          <option value="Negative">Negative</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">VIDAS IgG</span>
+        <select class="t-vidas-igg">
+          <option value="NotDone">Not done</option>
+          <option value="Positive">Positive</option>
+          <option value="Negative">Negative</option>
+        </select>
+      </label>
+    </div>
+  </div>
+</template>
+
+<script src="data/reference-data.js"></script>
+<script src="algorithm.js"></script>
+<script src="storage.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

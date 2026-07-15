@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>algorithm.js test runner</title>
+<style>
+  body { font-family: monospace; padding: 2rem; background: #111; color: #eee; }
+  .ok { color: #4ade80; }
+  .fail { color: #f87171; }
+  #summary { font-size: 1.2rem; margin-top: 1rem; }
+</style>
+</head>
+<body>
+<h1>algorithm.js test runner</h1>
+<div id="output"></div>
+<div id="summary"></div>
+
+<script src="../data/reference-data.js"></script>
+<script src="../algorithm.js"></script>
+<script>
+const { evaluateCase, _internal } = Algorithm;
+const out = document.getElementById('output');
+let passed = 0, failed = 0;
+
+function assertEqual(actual, expected, msg) {
+  if (actual !== expected) throw new Error((msg || 'assertEqual') + ' — expected ' + JSON.stringify(expected) + ' got ' + JSON.stringify(actual));
+}
+function assertTrue(cond, msg) {
+  if (!cond) throw new Error(msg || 'assertTrue failed');
+}
+
+function test(name, fn) {
+  const line = document.createElement('div');
+  try {
+    fn();
+    passed++;
+    line.className = 'ok';
+    line.textContent = 'ok - ' + name;
+  } catch (e) {
+    failed++;
+    line.className = 'fail';
+    line.textContent = 'FAIL - ' + name + ' :: ' + e.message;
+  }
+  out.appendChild(line);
+}
+
+const LMP = '2026-01-01';
+function addWeeks(dateStr, weeks) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + weeks * 7);
+  return d.toISOString().slice(0, 10);
+}
+function makeTest(dateStr, overrides) {
+  return Object.assign({ date: dateStr, igM: 'Negative', igG: 'Negative', avidity: 'NotDrawn', vidasIgM: 'NotDone', vidasIgG: 'NotDone' }, overrides);
+}
+
+test('Branch A: IgG-/IgM- -> R-A, no cluster', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 8))] });
+  assertEqual(r.outputCode, 'R-A');
+  assertEqual(r.cluster, null);
+});
+
+test('Branch B: IgG-/IgM+ -> R-B, no cluster', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 8), { igM: 'Positive' })] });
+  assertEqual(r.outputCode, 'R-B');
+  assertEqual(r.cluster, null);
+});
+
+test('IgM Borderline is normalized to Positive (routes like branch B) with a warning', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 8), { igM: 'Borderline' })] });
+  assertEqual(r.outputCode, 'R-B');
+  assertTrue(r.warnings.some(function (w) { return /Borderline/.test(w); }));
+});
+
+test('Branch C1: prior negative IgG in pregnancy -> R-C1, dated with anchor', function () {
+  const tests = [
+    makeTest(addWeeks(LMP, 2), { igG: 'Negative', igM: 'Negative' }),
+    makeTest(addWeeks(LMP, 8), { igG: 'Positive', igM: 'Negative', avidity: 'Low' })
+  ];
+  const r = evaluateCase({ lmp: LMP, tests: tests });
+  assertEqual(r.outputCode, 'R-C1');
+  assertEqual(r.cluster.code, 'E');
+  assertTrue(r.alternateClusters.some(function (c) { return c.code === 'D'; }));
+});
+
+test('Branch C2: pre-pregnancy IgG positive -> R-C2, cluster A', function () {
+  const r = evaluateCase({ lmp: LMP, prePregnancy: { igG: 'Positive' }, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Negative' })] });
+  assertEqual(r.outputCode, 'R-C2');
+  assertEqual(r.cluster.code, 'A');
+});
+
+test('Branch C3: pre-pregnancy IgG negative (dated) -> R-C3, dated with anchor', function () {
+  const r = evaluateCase({ lmp: LMP, prePregnancy: { igG: 'Negative', date: addWeeks(LMP, -8) }, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Negative', avidity: 'Low' })] });
+  assertEqual(r.outputCode, 'R-C3');
+  assertEqual(r.cluster.code, 'D');
+});
+
+test('Branch C4a: no prior data, Avidity High -> R-C4a, defaults to cluster A', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Negative', avidity: 'High' })] });
+  assertEqual(r.outputCode, 'R-C4a');
+  assertEqual(r.cluster.code, 'A');
+});
+
+test('Branch C4b: no prior data, Avidity Borderline -> R-C4b', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Negative', avidity: 'Borderline' })] });
+  assertEqual(r.outputCode, 'R-C4b');
+  assertTrue(!!r.cluster);
+});
+
+test('Branch C4c: no prior data, Avidity Low -> R-C4c', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Negative', avidity: 'Low' })] });
+  assertEqual(r.outputCode, 'R-C4c');
+});
+
+test('Branch C4-pending-avidity: no prior data, Avidity not drawn -> cluster H', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Negative', avidity: 'NotDrawn' })] });
+  assertEqual(r.outputCode, 'R-C4-pending-avidity');
+  assertEqual(r.cluster.code, 'H');
+});
+
+test('Branch D1: prior negative IgG in pregnancy -> R-D1, dated with anchor', function () {
+  const tests = [
+    makeTest(addWeeks(LMP, 2), { igG: 'Negative', igM: 'Negative' }),
+    makeTest(addWeeks(LMP, 8), { igG: 'Positive', igM: 'Positive', avidity: 'Low' })
+  ];
+  const r = evaluateCase({ lmp: LMP, tests: tests });
+  assertEqual(r.outputCode, 'R-D1');
+  assertTrue(!!r.cluster);
+});
+
+test('Branch D2: pre-pregnancy IgG negative (dated) -> R-D2', function () {
+  const r = evaluateCase({ lmp: LMP, prePregnancy: { igG: 'Negative', date: addWeeks(LMP, -8) }, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Positive', avidity: 'Low' })] });
+  assertEqual(r.outputCode, 'R-D2');
+});
+
+test('Branch D3: pre-pregnancy IgG positive -> R-D3, cluster A', function () {
+  const r = evaluateCase({ lmp: LMP, prePregnancy: { igG: 'Positive' }, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Positive' })] });
+  assertEqual(r.outputCode, 'R-D3');
+  assertEqual(r.cluster.code, 'A');
+});
+
+test('Branch D4a: no prior data, Avidity Low, VIDAS positive -> R-D4a', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Positive', avidity: 'Low', vidasIgM: 'Positive' })] });
+  assertEqual(r.outputCode, 'R-D4a');
+});
+
+test('Branch D4a: no prior data, Avidity Low, VIDAS not done -> still R-D4a', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Positive', avidity: 'Low', vidasIgM: 'NotDone' })] });
+  assertEqual(r.outputCode, 'R-D4a');
+});
+
+test('Branch D4d-avidity-low: Avidity Low + VIDAS Negative -> unusual, repeat testing (not D4a)', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 6), { igG: 'Positive', igM: 'Positive', avidity: 'Low', vidasIgM: 'Negative' })] });
+  assertEqual(r.outputCode, 'R-D4d-avidity-low');
+  assertEqual(r.cluster.code, 'H');
+});
+
+test('Branch D4b: VIDAS IgM+, Avidity Borderline -> R-D4b', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Positive', avidity: 'Borderline', vidasIgM: 'Positive' })] });
+  assertEqual(r.outputCode, 'R-D4b');
+});
+
+test('Branch D4c: VIDAS IgM+, Avidity High -> R-D4c', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Positive', avidity: 'High', vidasIgM: 'Positive' })] });
+  assertEqual(r.outputCode, 'R-D4c');
+});
+
+test('Branch D4d: VIDAS IgM- -> R-D4d, cluster A', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Positive', avidity: 'High', vidasIgM: 'Negative' })] });
+  assertEqual(r.outputCode, 'R-D4d');
+  assertEqual(r.cluster.code, 'A');
+});
+
+test('Branch D4e: VIDAS not done -> R-D4e, cluster H', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Positive', avidity: 'Borderline', vidasIgM: 'NotDone' })] });
+  assertEqual(r.outputCode, 'R-D4e');
+  assertEqual(r.cluster.code, 'H');
+});
+
+test('Branch D4-pending-avidity: VIDAS+, Avidity not drawn -> cluster H', function () {
+  const r = evaluateCase({ lmp: LMP, tests: [makeTest(addWeeks(LMP, 10), { igG: 'Positive', igM: 'Positive', avidity: 'NotDrawn', vidasIgM: 'Positive' })] });
+  assertEqual(r.outputCode, 'R-D4-pending-avidity');
+  assertEqual(r.cluster.code, 'H');
+});
+
+test('estimateWeeksAgo: Low avidity, no anchor -> 0-8 weeks, Low confidence', function () {
+  const w = _internal.estimateWeeksAgo('Low', null);
+  assertEqual(w.minWeeksAgo, 0);
+  assertEqual(w.maxWeeksAgo, 8);
+  assertEqual(w.confidence, 'Low');
+});
+
+test('estimateWeeksAgo: Low avidity with anchor -> capped at anchor bound', function () {
+  const w = _internal.estimateWeeksAgo('Low', 5);
+  assertEqual(w.maxWeeksAgo, 5);
+  assertEqual(w.confidence, 'High');
+});
+
+test('estimateWeeksAgo: anchor inconsistent with High avidity produces a warning', function () {
+  const w = _internal.estimateWeeksAgo('High', 4);
+  assertTrue(w.warnings.length > 0);
+});
+
+test('estimateWeeksAgo: Avidity not drawn -> null (dating model cannot run)', function () {
+  assertEqual(_internal.estimateWeeksAgo('NotDrawn', null), null);
+});
+
+document.getElementById('summary').textContent = passed + ' passed, ' + failed + ' failed';
+document.title = failed === 0 ? 'ALL PASS (' + passed + ')' : (failed + ' FAILED');
+</script>
+</body>
+</html>

@@ -369,14 +369,8 @@ select:focus {
 }
 .test-row-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
   gap: 12px;
-}
-@media (max-width: 1180px) {
-  .test-row-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 620px) {
-  .test-row-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Buttons */
